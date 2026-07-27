@@ -3,7 +3,8 @@
 Track [Claude Code](https://claude.com/claude-code) sessions running across your
 tmux panes and surface their state at a glance:
 
-- **Status-line segment** — `⚡2 ⏸1 ✓3` (working / waiting / done) counts.
+- **Status-line segment** — `󱐌2 1 ✓3` (working / waiting / done) counts, or a
+  lone `󰒲` when nothing is tracked.
 - **Overview popup** (`prefix + T`) — an fzf picker of every tracked pane with a
   **live preview** of what each agent is doing, an elapsed-in-state column, and
   rows sorted by attention priority. Enter switches to the pane.
@@ -80,13 +81,17 @@ set -g @claude_monitor_next_key       'N'      # prefix + N -> jump to attention
 set -g @claude_monitor_show_elapsed   'on'     # elapsed-in-state column in popup
 set -g @claude_monitor_preview_lines  '200'    # lines of pane tail in the preview
 
-# Glyphs and colors for the status segment / popup icons
-set -g @claude_monitor_icon_working   '⚡'
-set -g @claude_monitor_icon_waiting   '⏸'
+# Glyphs and colors for the status segment / popup icons.
+# Icon defaults are Nerd Font glyphs; override with any character(s) you like.
+set -g @claude_monitor_icon_working   '󱐌'
+set -g @claude_monitor_icon_waiting   ''
 set -g @claude_monitor_icon_done      '✓'
-set -g @claude_monitor_color_working  'yellow'
-set -g @claude_monitor_color_waiting  'red'
-set -g @claude_monitor_color_done     'green'
+set -g @claude_monitor_icon_idle      '󰒲'      # shown alone when nothing is tracked
+# Colors default to your terminal's foreground; set any tmux color name or hex per state.
+set -g @claude_monitor_color_working  'default'
+set -g @claude_monitor_color_waiting  'default'
+set -g @claude_monitor_color_done     'default'
+set -g @claude_monitor_color_idle     'default'
 
 # Cache directory (one file per tracked pane)
 set -g @claude_monitor_cache_dir      "$HOME/.cache/claude-tmux-agents"

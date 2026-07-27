@@ -11,7 +11,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/helpers.sh"
 
 cache_dir="$(cm_cache_dir)"
-[[ -d "$cache_dir" ]] || exit 0
 
 shopt -s nullglob
 working=0; waiting=0; done_=0
@@ -39,4 +38,6 @@ out=" "
 [[ $working -gt 0 ]] && out+="#[fg=$(cm_color working)]$(cm_icon working)${working} "
 [[ $waiting -gt 0 ]] && out+="#[fg=$(cm_color waiting)]$(cm_icon waiting)${waiting} "
 [[ $done_   -gt 0 ]] && out+="#[fg=$(cm_color done)]$(cm_icon done)${done_} "
+# No tracked sessions at all: show the idle/sleeping glyph on its own.
+[[ $((working + waiting + done_)) -eq 0 ]] && out+="#[fg=$(cm_color idle)]$(cm_icon idle) "
 printf '%s' "$out"

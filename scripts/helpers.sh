@@ -30,10 +30,10 @@ cm_icon()  { case "$1" in
   esac ; }
 
 cm_color() { case "$1" in
-    # working) tmux_opt "@claude_monitor_color_working" "yellow" ;;
-    # waiting) tmux_opt "@claude_monitor_color_waiting" "red" ;;
-    # done)    tmux_opt "@claude_monitor_color_done"    "green" ;;
-    # idle)    tmux_opt "@claude_monitor_color_idle"    "gray" ;;
+    working) tmux_opt "@claude_monitor_color_working" "default" ;;
+    waiting) tmux_opt "@claude_monitor_color_waiting" "default" ;;
+    done)    tmux_opt "@claude_monitor_color_done"    "default" ;;
+    idle)    tmux_opt "@claude_monitor_color_idle"    "default" ;;
     *)       printf 'default' ;;
   esac ; }
 
