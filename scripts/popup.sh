@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# fzf overview of tracked Claude panes; switches to the selection on enter.
+# Bound to prefix + <popup_key> (default T) via `display-popup -E`.
+#
+# Improvements over a plain list: a live preview of each agent's pane (so you
+# see what it's doing/asking without switching), an elapsed-in-state column, and
+# rows sorted by attention priority (waiting > working > done). Degrades to a
+# plain list when fzf is absent.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=./helpers.sh
+source "$SCRIPT_DIR/helpers.sh"
+
+# Preview callback: re-invoked by fzf as `$0 --preview <target>` to show the
+# live tail of that pane. Kept as a subcommand so fzf can call back cheaply.
+if [[ "${1:-}" == "--preview" ]]; then
+    target="${2:-}"
+    [[ -n "$target" ]] || exit 0
+    lines="$(tmux_opt "@claude_monitor_preview_lines" "200")"
+    tmux capture-pane -pt "$target" -S "-${lines}" 2>/dev/null \
+        | { bat -l log -p --color=always 2>/dev/null || cat; }
+    exit 0
+fi
+
+cache_dir="$(cm_cache_dir)"
+[[ -d "$cache_dir" ]] || { echo "No Claude agents tracked." >&2; exit 0; }
+
+shopt -s nullglob
+files=("$cache_dir"/*)
+[[ ${#files[@]} -eq 0 ]] && { echo "No Claude agents tracked." >&2; exit 0; }
+
+live_ids=$(tmux list-panes -a -F '#{pane_id}' 2>/dev/null) || { echo "tmux not running." >&2; exit 0; }
+# pane_id<TAB>pane_title — surfaces Claude's current task subject in the list.
+declare -A pane_title
+while IFS=$'\t' read -r pid title; do
+    pane_title[$pid]=$title
+done < <(tmux list-panes -a -F '#{pane_id}'$'\t''#{pane_title}' 2>/dev/null)
+
+show_elapsed="$(tmux_opt "@claude_monitor_show_elapsed" "on")"
+
+# Attention priority for sorting: waiting(0) > working(1) > done(2) > other(3).
+prio() { case "$1" in waiting) echo 0 ;; working) echo 1 ;; done) echo 2 ;; *) echo 3 ;; esac ; }
+
+rows=()
+for f in "${files[@]}"; do
+    pane_id=$(basename "$f")
+    if ! grep -Fxq "$pane_id" <<<"$live_ids"; then
+        rm -f "$f"
+        continue
+    fi
+    IFS=$'\t' read -r state epoch cwd target <"$f" || continue
+    icon="$(cm_icon "$state")"
+    short="${cwd/#$HOME/~}"
+    title="${pane_title[$pane_id]:-}"
+    elapsed=""
+    [[ "$show_elapsed" == "on" ]] && elapsed="$(cm_elapsed "$epoch")"
+    # col1 = target (used by fzf {1} for preview + switch); col2 = sort key.
+    rows+=("$(printf '%s\t%s\t%s %-7s\t%-5s\t%s\t%s' \
+        "$target" "$(prio "$state")" "$icon" "$state" "$elapsed" "$title" "$short")")
+done
+
+[[ ${#rows[@]} -eq 0 ]] && { echo "No live Claude agents." >&2; exit 0; }
+
+# Sort by priority (col2), then present without the target/sort helper columns.
+mapfile -t rows < <(printf '%s\n' "${rows[@]}" | sort -t$'\t' -k2,2n)
+
+# No fzf: print a plain list and exit (still useful, just not interactive).
+if ! command -v fzf >/dev/null 2>&1; then
+    printf '%s\n' "${rows[@]}" | cut -f3-
+    exit 0
+fi
+
+selected=$(printf '%s\n' "${rows[@]}" | fzf \
+    --layout=reverse \
+    --no-sort \
+    --disabled \
+    --prompt='claude > ' \
+    --header='j/k nav · i filter · / search · enter switch · q quit' \
+    --delimiter=$'\t' --with-nth=3.. \
+    --preview "$0 --preview {1}" \
+    --preview-window='right:55%:wrap:follow' \
+    --bind 'j:down' \
+    --bind 'k:up' \
+    --bind 'g:first' \
+    --bind 'G:last' \
+    --bind 'q:abort' \
+    --bind 'i:enable-search+change-prompt(filter > )+unbind(j,k,g,G,q,i)+rebind(esc)' \
+    --bind '/:enable-search+change-prompt(filter > )+unbind(j,k,g,G,q,i,/)+rebind(esc)' \
+    --bind 'esc:disable-search+change-prompt(claude > )+clear-query+rebind(j,k,g,G,q,i,/)+unbind(esc)' \
+) || exit 0
+
+target=$(printf '%s' "$selected" | cut -f1)
+[[ -n "$target" ]] || exit 0
+
+session="${target%%:*}"
+tmux switch-client -t "$session" 2>/dev/null || true
+tmux select-pane -t "$target" 2>/dev/null || true

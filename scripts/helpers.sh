@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Shared helpers for tmux-claude-monitor scripts.
+# Sourced by reporter.sh / status.sh / popup.sh / next.sh. Provides tmux-option
+# getters (with defaults) and the cache directory, so every script agrees on
+# configuration read from @claude_monitor_* options.
+set -euo pipefail
+
+# Read a tmux option, falling back to a default when unset/empty. Uses `-gqv`
+# so a globally-set @claude_monitor_* option is returned; empty -> default.
+# When tmux isn't reachable (hooks run outside tmux) the default is used.
+tmux_opt() {
+    local name="$1" default="${2:-}" val=""
+    val=$(tmux show-option -gqv "$name" 2>/dev/null || true)
+    [[ -n "$val" ]] && printf '%s' "$val" || printf '%s' "$default"
+}
+
+# Cache directory holding one file per tracked pane (state\tepoch\tcwd\ttarget).
+cm_cache_dir() {
+    tmux_opt "@claude_monitor_cache_dir" \
+        "${XDG_CACHE_HOME:-$HOME/.cache}/claude-tmux-agents"
+}
+
+# Per-state glyphs and colors (colors are tmux #[fg=...] names or hex).
+cm_icon()  { case "$1" in
+    working) tmux_opt "@claude_monitor_icon_working" "⚡" ;;
+    waiting) tmux_opt "@claude_monitor_icon_waiting" "⏸" ;;
+    done)    tmux_opt "@claude_monitor_icon_done"    "✓" ;;
+    idle)    tmux_opt "@claude_monitor_icon_idle"    "󰒲" ;;
+    *)       printf '?' ;;
+  esac ; }
+
+cm_color() { case "$1" in
+    working) tmux_opt "@claude_monitor_color_working" "yellow" ;;
+    waiting) tmux_opt "@claude_monitor_color_waiting" "red" ;;
+    done)    tmux_opt "@claude_monitor_color_done"    "green" ;;
+    idle)    tmux_opt "@claude_monitor_color_idle"    "gray" ;;
+    *)       printf 'default' ;;
+  esac ; }
+
+# Human-readable elapsed since an epoch second (e.g. 3s, 4m, 2h). Empty on bad
+# input so callers can omit the column.
+cm_elapsed() {
+    local then="${1:-}" now delta
+    [[ "$then" =~ ^[0-9]+$ ]] || { printf ''; return; }
+    now=$(date +%s)
+    delta=$(( now - then ))
+    (( delta < 0 )) && delta=0
+    if   (( delta < 60 ));   then printf '%ds' "$delta"
+    elif (( delta < 3600 )); then printf '%dm' "$(( delta / 60 ))"
+    else                          printf '%dh' "$(( delta / 3600 ))"
+    fi
+}
