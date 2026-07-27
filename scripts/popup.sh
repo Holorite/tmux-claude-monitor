@@ -45,7 +45,8 @@ prio() { case "$1" in waiting) echo 0 ;; working) echo 1 ;; done) echo 2 ;; *) e
 rows=()
 for f in "${files[@]}"; do
     pane_id=$(basename "$f")
-    if ! grep -Fxq "$pane_id" <<<"$live_ids"; then
+    # Prune dead panes and panes that outlived their Claude session (see status.sh).
+    if ! grep -Fxq "$pane_id" <<<"$live_ids" || ! cm_pane_runs_claude "$pane_id"; then
         rm -f "$f"
         continue
     fi

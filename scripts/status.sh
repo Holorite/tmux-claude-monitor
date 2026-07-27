@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Print a tmux status-line segment summarizing Claude agent states across all
-# panes: "⚡2 ⏸1 ✓3" with per-state colors. Reads the per-pane cache written by
-# reporter.sh and prunes entries whose pane no longer exists (the `gone` state
-# handles panes that outlive their session; this handles closed panes).
+# Print a tmux status-line
 #
 # Emits plain #[fg=...] color directives — no dependency on any theme. To show
 # it, add to your status-right, e.g.:
@@ -23,7 +20,10 @@ live_ids=$(tmux list-panes -a -F '#{pane_id}' 2>/dev/null) || exit 0
 
 for f in "$cache_dir"/*; do
     pane_id=$(basename "$f")
-    if ! grep -Fxq "$pane_id" <<<"$live_ids"; then
+    # Prune entries whose pane is gone, or whose pane outlived its Claude
+    # session (self-heals crashes / pre-config-change snapshots that no future
+    # hook will correct).
+    if ! grep -Fxq "$pane_id" <<<"$live_ids" || ! cm_pane_runs_claude "$pane_id"; then
         rm -f "$f"
         continue
     fi
@@ -35,8 +35,8 @@ for f in "$cache_dir"/*; do
     esac
 done
 
-out=""
+out=" "
 [[ $working -gt 0 ]] && out+="#[fg=$(cm_color working)]$(cm_icon working)${working} "
-[[ $waiting -gt 0 ]] && out+="#[fg=$(cm_color waiting)]$(cm_icon waiting) ${waiting} "
+[[ $waiting -gt 0 ]] && out+="#[fg=$(cm_color waiting)]$(cm_icon waiting)${waiting} "
 [[ $done_   -gt 0 ]] && out+="#[fg=$(cm_color done)]$(cm_icon done)${done_} "
 printf '%s' "$out"

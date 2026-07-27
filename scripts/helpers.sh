@@ -22,18 +22,18 @@ cm_cache_dir() {
 
 # Per-state glyphs and colors (colors are tmux #[fg=...] names or hex).
 cm_icon()  { case "$1" in
-    working) tmux_opt "@claude_monitor_icon_working" "⚡" ;;
-    waiting) tmux_opt "@claude_monitor_icon_waiting" "⏸" ;;
+    working) tmux_opt "@claude_monitor_icon_working" "󱐌" ;;
+    waiting) tmux_opt "@claude_monitor_icon_waiting" "" ;;
     done)    tmux_opt "@claude_monitor_icon_done"    "✓" ;;
     idle)    tmux_opt "@claude_monitor_icon_idle"    "󰒲" ;;
     *)       printf '?' ;;
   esac ; }
 
 cm_color() { case "$1" in
-    working) tmux_opt "@claude_monitor_color_working" "yellow" ;;
-    waiting) tmux_opt "@claude_monitor_color_waiting" "red" ;;
-    done)    tmux_opt "@claude_monitor_color_done"    "green" ;;
-    idle)    tmux_opt "@claude_monitor_color_idle"    "gray" ;;
+    # working) tmux_opt "@claude_monitor_color_working" "yellow" ;;
+    # waiting) tmux_opt "@claude_monitor_color_waiting" "red" ;;
+    # done)    tmux_opt "@claude_monitor_color_done"    "green" ;;
+    # idle)    tmux_opt "@claude_monitor_color_idle"    "gray" ;;
     *)       printf 'default' ;;
   esac ; }
 
@@ -49,4 +49,20 @@ cm_elapsed() {
     elif (( delta < 3600 )); then printf '%dm' "$(( delta / 60 ))"
     else                          printf '%dh' "$(( delta / 3600 ))"
     fi
+}
+
+# Is Claude still the foreground process of this pane? Used to self-heal stale
+# cache entries: a pane can outlive its Claude session (you /exit'd back to the
+# shell, or Claude crashed without a SessionEnd hook), leaving an entry that no
+# future event will correct. Consumers drop entries where this returns false.
+# Matches @claude_monitor_process_name (default "claude") as a substring of the
+# pane's current command, so wrappers/renames on other hosts can be configured.
+# Returns true (keep) when tmux can't be queried, so we never wrongly prune.
+cm_pane_runs_claude() {
+    local pane="${1:-}" name cmd
+    [[ -n "$pane" ]] || return 0
+    name="$(tmux_opt "@claude_monitor_process_name" "claude")"
+    cmd=$(tmux display -p -t "$pane" '#{pane_current_command}' 2>/dev/null) || return 0
+    [[ -z "$cmd" ]] && return 0
+    [[ "$cmd" == *"$name"* ]]
 }

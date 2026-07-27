@@ -26,7 +26,7 @@ done_targets=()
 for f in "${files[@]}"; do
     pane_id=$(basename "$f")
     [[ "$pane_id" == "$current" ]] && continue
-    if ! grep -Fxq "$pane_id" <<<"$live_ids"; then
+    if ! grep -Fxq "$pane_id" <<<"$live_ids" || ! cm_pane_runs_claude "$pane_id"; then
         rm -f "$f"
         continue
     fi
