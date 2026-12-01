@@ -5,7 +5,7 @@
 # Improvements over a plain list: a live preview of each agent's pane (so you
 # see what it's doing/asking without switching), an elapsed-in-state column, and
 # rows sorted by attention priority (waiting > working > done > watching). A
-# watching pane shows its watch label in place of the pane title. Degrades to a
+# watching pane shows what it waits on in place of the pane title. Degrades to a
 # plain list when fzf is absent.
 set -euo pipefail
 
@@ -57,7 +57,7 @@ for f in "${files[@]}"; do
     short="${cwd/#$HOME/~}"
     title="${pane_title[$pane_id]:-}"
     if [[ "$state" == "watching" ]]; then
-        title="$(cm_watch_labels "$pane_id" | paste -sd ';' -)"
+        title="$(cm_waiting_on "$pane_id" | paste -sd ';' -)"
     fi
     elapsed=""
     [[ "$show_elapsed" == "on" ]] && elapsed="$(cm_elapsed "$epoch")"

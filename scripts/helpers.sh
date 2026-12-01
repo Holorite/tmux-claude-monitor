@@ -58,11 +58,64 @@ cm_watch_labels() {
     done
 }
 
-# The state to show for a pane: a `watching` entry whose watchers are all gone
-# reads as `done` (the watcher was killed before it could reset the state).
+# PID of the Claude process in a pane: the pane's own process or one of its
+# children whose command name matches @claude_monitor_process_name.
+cm_claude_pid() {
+    local pane="${1:-}" name pp c
+    name="$(tmux_opt "@claude_monitor_process_name" "claude")"
+    pp=$(tmux display -p -t "$pane" '#{pane_pid}' 2>/dev/null) || return 0
+    [[ -n "$pp" ]] || return 0
+    for c in "$pp" $(pgrep -P "$pp" 2>/dev/null); do
+        if [[ "$(ps -o comm= -p "$c" 2>/dev/null)" == *"$name"* ]]; then
+            printf '%s' "$c"
+            return 0
+        fi
+    done
+}
+
+# Commands of the Claude Code background Bash tasks still running in a pane,
+# one per line (truncated). A task is a direct child of the claude process
+# whose command line matches @claude_monitor_bg_pattern (the Bash tool sources
+# a shell snapshot first, which MCP servers and other children don't). The
+# caller's own ancestors are skipped, so a hook invocation never counts itself.
+cm_bg_labels() {
+    local pane="${1:-}" cpid pattern self=" " p k args cmd
+    cpid="$(cm_claude_pid "$pane")"
+    [[ -n "$cpid" ]] || return 0
+    pattern="$(tmux_opt "@claude_monitor_bg_pattern" "shell-snapshots/snapshot-")"
+    p=$$
+    while [[ "$p" =~ ^[0-9]+$ ]] && (( p > 1 )); do
+        self+="$p "
+        p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+    done
+    for k in $(pgrep -P "$cpid" 2>/dev/null); do
+        [[ "$self" == *" $k "* ]] && continue
+        args=$(ps -o args= -p "$k" 2>/dev/null) || continue
+        [[ "$args" == *"$pattern"* ]] || continue
+        # The Bash tool runs  ... && eval '<command>' < /dev/null && pwd -P ...
+        cmd="${args#*"&& eval '"}"
+        cmd="${cmd%%"' < /dev/null"*}"
+        cmd="${cmd//"'\"'\"'"/\'}"
+        cmd="${cmd%%$'\n'*}"
+        printf '%s\n' "${cmd:0:60}"
+    done
+}
+
+# What a finished pane is still waiting on, one label per line (empty: nothing).
+# watch.sh markers win, since their labels are written for people; otherwise
+# the pane's live background Bash tasks.
+cm_waiting_on() {
+    local labels
+    labels="$(cm_watch_labels "${1:-}")"
+    [[ -n "$labels" ]] || labels="$(cm_bg_labels "${1:-}")"
+    printf '%s' "$labels"
+}
+
+# The state to show for a pane: a `watching` entry with nothing left to wait on
+# reads as `done` (the watcher or task ended before Claude's next Stop).
 cm_state() {
     local pane="$1" state="$2"
-    if [[ "$state" == "watching" && -z "$(cm_watch_labels "$pane")" ]]; then
+    if [[ "$state" == "watching" && -z "$(cm_waiting_on "$pane")" ]]; then
         state="done"
     fi
     printf '%s' "$state"

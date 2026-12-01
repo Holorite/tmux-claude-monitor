@@ -6,8 +6,9 @@
 #   waiting  Notification/permission_prompt — genuinely blocked on your approval
 #   done     Stop  and  Notification/idle_prompt — finished / idle-after-finish
 #   gone     SessionEnd                    — session ended; forget this pane
-#   watching (derived) `done` while a watch.sh command runs in this pane, e.g.
-#            a background task polling an external job; nothing to do yet
+#   watching (derived) `done` while this pane's Claude still has a background
+#            Bash task or a watch.sh command running, e.g. a poll on an
+#            external job; nothing to do yet
 #
 # The waiting/done split is deliberate: Claude emits an idle_prompt notification
 # after it finishes a turn (even one that ended on a trivial question), which we
@@ -34,8 +35,8 @@ if [[ "$state" == "gone" ]]; then
     exit 0
 fi
 
-# A finished turn with a live watcher is not done: Claude is waiting on a job.
-if [[ "$state" == "done" && -n "$(cm_watch_labels "$TMUX_PANE")" ]]; then
+# A finished turn with a live background task is not done: Claude is waiting on it.
+if [[ "$state" == "done" && -n "$(cm_waiting_on "$TMUX_PANE")" ]]; then
     state=watching
 fi
 

@@ -22,7 +22,7 @@ polling.
 | `working` | `UserPromptSubmit` | actively working on your prompt |
 | `waiting` | `Notification` / `permission_prompt` | **blocked on your approval** |
 | `done` | `Stop`, and `Notification` / `idle_prompt` | finished / idle after finishing |
-| `watching` | `Stop` while a `watch.sh` command runs | idle, waiting on an external job — nothing for you yet |
+| `watching` | `Stop` while a background task runs | idle, waiting on a background job — nothing for you yet |
 | *(removed)* | `SessionEnd` | session ended — the pane is forgotten |
 
 The `waiting` vs `done` split matters: Claude emits an `idle_prompt` notification
@@ -33,20 +33,27 @@ session (you `/exit`ed back to the shell) doesn't linger as stale.
 
 ### Watching long jobs
 
-A session that hands a long wait to a background task (a script polling CI, a
-cluster job or a deploy, rather than a `/loop` that re-wakes Claude every few
-minutes) would otherwise read as `done`. Wrap the blocking command in
-`watch.sh` and the pane shows as `watching` until it exits:
+A session that hands a long wait to a background Bash task (a script polling
+CI, a cluster job or a deploy, rather than a `/loop` that re-wakes Claude every
+few minutes) would otherwise read as `done`. When a turn ends while the pane's
+`claude` process still has a background Bash task running, the pane shows
+`watching` instead. The popup shows the task's command, and the pane flips back
+to `done` as soon as the task exits. Background tasks are told apart from MCP
+servers and other children by `@claude_monitor_bg_pattern`, which matches the
+shell snapshot that Claude Code's Bash tool sources (default
+`shell-snapshots/snapshot-`). A pending `ScheduleWakeup` or `/loop` is not
+visible from outside Claude, so it still reads as `done`.
+
+For a readable label, wrap the blocking command in `watch.sh`:
 
 ```sh
 ~/.tmux/plugins/tmux-claude-monitor/scripts/watch.sh "ci:my-branch" ./wait-for-ci.sh
 ```
 
-The popup shows the label in place of the pane title. The wrapped command can
-update it (progress, ETA) by writing to the file named in
-`$CLAUDE_MONITOR_WATCH_LABEL` (write a temp file and `mv` it over). When the
-command exits the pane goes back to `working`, since its exit re-invokes Claude.
-A watcher killed outright (no cleanup) is detected by pid and reads as `done`.
+The popup then shows the label instead of the raw command. The wrapped command
+can update the label (progress, ETA) by writing to the file named in
+`$CLAUDE_MONITOR_WATCH_LABEL` (write a temp file and `mv` it over). When it
+exits, the pane goes back to `working`, since its exit re-invokes Claude.
 Outside tmux, `watch.sh` just runs the command.
 
 ## Requirements
@@ -114,6 +121,9 @@ set -g @claude_monitor_color_waiting  'default'
 set -g @claude_monitor_color_done     'default'
 set -g @claude_monitor_color_watching 'default'
 set -g @claude_monitor_color_idle     'default'
+
+# Command-line substring that marks a claude child as a background Bash task
+set -g @claude_monitor_bg_pattern     'shell-snapshots/snapshot-'
 
 # Cache directory (one file per tracked pane)
 set -g @claude_monitor_cache_dir      "$HOME/.cache/claude-tmux-agents"

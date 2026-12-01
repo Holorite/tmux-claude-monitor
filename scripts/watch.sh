@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Run a long blocking command for Claude and show its pane as `watching` (not
-# `done`) while the command runs. Meant for a Claude Code background Bash task
-# that polls an external job (CI, LSF, a deploy): the session is idle and costs
-# nothing while it waits, and the task's exit wakes it.
+# Run a long blocking command for Claude and label its pane's `watching` state.
+# Any Claude Code background Bash task already shows as `watching` (see
+# cm_bg_labels); wrapping it adds a readable, updatable label instead of the
+# raw command, and works for commands that aren't Bash-tool children.
 #
 #   watch.sh "<label>" <cmd> [args...]
 #
