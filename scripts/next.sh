@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Jump to the Claude pane that most needs attention. Priority: waiting > done
-# (working panes are busy, so they're skipped). Skips the current pane. Bound to
+# (working and watching panes are busy, so they're skipped). Skips the current pane. Bound to
 # prefix + <next_key> (default N).
 set -euo pipefail
 
@@ -31,6 +31,7 @@ for f in "${files[@]}"; do
         continue
     fi
     IFS=$'\t' read -r state epoch cwd target <"$f" || continue
+    state="$(cm_state "$pane_id" "$state")"
     case "$state" in
         waiting) waiting_targets+=("$target") ;;
         done)    done_targets+=("$target") ;;

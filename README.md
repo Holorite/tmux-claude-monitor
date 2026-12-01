@@ -3,7 +3,8 @@
 Track [Claude Code](https://claude.com/claude-code) sessions running across your
 tmux panes and surface their state at a glance:
 
-- **Status-line segment** — `󱐌2 1 ✓3` (working / waiting / done) counts, or a
+- **Status-line segment** — `󱐌2 1 ✓3 1` (working / waiting / done /
+  watching) counts, or a
   lone `󰒲` when nothing is tracked.
 - **Overview popup** (`prefix + T`) — an fzf picker of every tracked pane with a
   **live preview** of what each agent is doing, an elapsed-in-state column, and
@@ -21,6 +22,7 @@ polling.
 | `working` | `UserPromptSubmit` | actively working on your prompt |
 | `waiting` | `Notification` / `permission_prompt` | **blocked on your approval** |
 | `done` | `Stop`, and `Notification` / `idle_prompt` | finished / idle after finishing |
+| `watching` | `Stop` while a `watch.sh` command runs | idle, waiting on an external job — nothing for you yet |
 | *(removed)* | `SessionEnd` | session ended — the pane is forgotten |
 
 The `waiting` vs `done` split matters: Claude emits an `idle_prompt` notification
@@ -28,6 +30,24 @@ after finishing a turn (even one that ended on a throwaway question), which is
 treated as **done** — so only genuine permission blocks light up as `waiting`.
 `SessionEnd` removes a pane from tracking, so a pane that outlives its Claude
 session (you `/exit`ed back to the shell) doesn't linger as stale.
+
+### Watching long jobs
+
+A session that hands a long wait to a background task (a script polling CI, a
+cluster job or a deploy, rather than a `/loop` that re-wakes Claude every few
+minutes) would otherwise read as `done`. Wrap the blocking command in
+`watch.sh` and the pane shows as `watching` until it exits:
+
+```sh
+~/.tmux/plugins/tmux-claude-monitor/scripts/watch.sh "ci:my-branch" ./wait-for-ci.sh
+```
+
+The popup shows the label in place of the pane title. The wrapped command can
+update it (progress, ETA) by writing to the file named in
+`$CLAUDE_MONITOR_WATCH_LABEL` (write a temp file and `mv` it over). When the
+command exits the pane goes back to `working`, since its exit re-invokes Claude.
+A watcher killed outright (no cleanup) is detected by pid and reads as `done`.
+Outside tmux, `watch.sh` just runs the command.
 
 ## Requirements
 
@@ -86,11 +106,13 @@ set -g @claude_monitor_preview_lines  '200'    # lines of pane tail in the previ
 set -g @claude_monitor_icon_working   '󱐌'
 set -g @claude_monitor_icon_waiting   ''
 set -g @claude_monitor_icon_done      '✓'
+set -g @claude_monitor_icon_watching  ''
 set -g @claude_monitor_icon_idle      '󰒲'      # shown alone when nothing is tracked
 # Colors default to your terminal's foreground; set any tmux color name or hex per state.
 set -g @claude_monitor_color_working  'default'
 set -g @claude_monitor_color_waiting  'default'
 set -g @claude_monitor_color_done     'default'
+set -g @claude_monitor_color_watching 'default'
 set -g @claude_monitor_color_idle     'default'
 
 # Cache directory (one file per tracked pane)
@@ -109,7 +131,7 @@ set -g @claude_monitor_notify_command '~/bin/claude-notify'
 
 The command receives:
 
-- `CLAUDE_MONITOR_STATE` — `working` / `waiting` / `done`
+- `CLAUDE_MONITOR_STATE` — `working` / `waiting` / `done` / `watching`
 - `CLAUDE_MONITOR_TARGET` — the pane's `session:window.pane`
 - `CLAUDE_MONITOR_CWD` — the pane's working directory
 

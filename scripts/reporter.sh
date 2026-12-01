@@ -6,6 +6,8 @@
 #   waiting  Notification/permission_prompt — genuinely blocked on your approval
 #   done     Stop  and  Notification/idle_prompt — finished / idle-after-finish
 #   gone     SessionEnd                    — session ended; forget this pane
+#   watching (derived) `done` while a watch.sh command runs in this pane, e.g.
+#            a background task polling an external job; nothing to do yet
 #
 # The waiting/done split is deliberate: Claude emits an idle_prompt notification
 # after it finishes a turn (even one that ended on a trivial question), which we
@@ -30,6 +32,11 @@ if [[ "$state" == "gone" ]]; then
     rm -f "$cache_file"
     tmux refresh-client -S 2>/dev/null || true
     exit 0
+fi
+
+# A finished turn with a live watcher is not done: Claude is waiting on a job.
+if [[ "$state" == "done" && -n "$(cm_watch_labels "$TMUX_PANE")" ]]; then
+    state=watching
 fi
 
 mkdir -p "$cache_dir"

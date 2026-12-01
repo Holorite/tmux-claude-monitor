@@ -4,7 +4,8 @@
 #
 # Improvements over a plain list: a live preview of each agent's pane (so you
 # see what it's doing/asking without switching), an elapsed-in-state column, and
-# rows sorted by attention priority (waiting > working > done). Degrades to a
+# rows sorted by attention priority (waiting > working > done > watching). A
+# watching pane shows its watch label in place of the pane title. Degrades to a
 # plain list when fzf is absent.
 set -euo pipefail
 
@@ -39,8 +40,8 @@ done < <(tmux list-panes -a -F '#{pane_id}'$'\t''#{pane_title}' 2>/dev/null)
 
 show_elapsed="$(tmux_opt "@claude_monitor_show_elapsed" "on")"
 
-# Attention priority for sorting: waiting(0) > working(1) > done(2) > other(3).
-prio() { case "$1" in waiting) echo 0 ;; working) echo 1 ;; done) echo 2 ;; *) echo 3 ;; esac ; }
+# Attention priority for sorting: waiting(0) > working(1) > done(2) > watching(3) > other(4).
+prio() { case "$1" in waiting) echo 0 ;; working) echo 1 ;; done) echo 2 ;; watching) echo 3 ;; *) echo 4 ;; esac ; }
 
 rows=()
 for f in "${files[@]}"; do
@@ -51,13 +52,17 @@ for f in "${files[@]}"; do
         continue
     fi
     IFS=$'\t' read -r state epoch cwd target <"$f" || continue
+    state="$(cm_state "$pane_id" "$state")"
     icon="$(cm_icon "$state")"
     short="${cwd/#$HOME/~}"
     title="${pane_title[$pane_id]:-}"
+    if [[ "$state" == "watching" ]]; then
+        title="$(cm_watch_labels "$pane_id" | paste -sd ';' -)"
+    fi
     elapsed=""
     [[ "$show_elapsed" == "on" ]] && elapsed="$(cm_elapsed "$epoch")"
     # col1 = target (used by fzf {1} for preview + switch); col2 = sort key.
-    rows+=("$(printf '%s\t%s\t%s %-7s\t%-5s\t%s\t%s' \
+    rows+=("$(printf '%s\t%s\t%s %-8s\t%-5s\t%s\t%s' \
         "$target" "$(prio "$state")" "$icon" "$state" "$elapsed" "$title" "$short")")
 done
 

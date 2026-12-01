@@ -13,7 +13,7 @@ source "$SCRIPT_DIR/helpers.sh"
 cache_dir="$(cm_cache_dir)"
 
 shopt -s nullglob
-working=0; waiting=0; done_=0
+working=0; waiting=0; done_=0; watching=0
 
 live_ids=$(tmux list-panes -a -F '#{pane_id}' 2>/dev/null) || exit 0
 
@@ -27,10 +27,12 @@ for f in "$cache_dir"/*; do
         continue
     fi
     state=$(cut -f1 "$f" 2>/dev/null) || continue
+    state=$(cm_state "$pane_id" "$state")
     case "$state" in
         working) working=$((working+1)) ;;
         waiting) waiting=$((waiting+1)) ;;
         done)    done_=$((done_+1)) ;;
+        watching) watching=$((watching+1)) ;;
     esac
 done
 
@@ -38,6 +40,7 @@ out=" "
 [[ $working -gt 0 ]] && out+="#[fg=$(cm_color working)]$(cm_icon working)${working} "
 [[ $waiting -gt 0 ]] && out+="#[fg=$(cm_color waiting)]$(cm_icon waiting)${waiting} "
 [[ $done_   -gt 0 ]] && out+="#[fg=$(cm_color done)]$(cm_icon done)${done_} "
+[[ $watching -gt 0 ]] && out+="#[fg=$(cm_color watching)]$(cm_icon watching)${watching} "
 # No tracked sessions at all: show the idle/sleeping glyph on its own.
-[[ $((working + waiting + done_)) -eq 0 ]] && out+="#[fg=$(cm_color idle)]$(cm_icon idle) "
+[[ $((working + waiting + done_ + watching)) -eq 0 ]] && out+="#[fg=$(cm_color idle)]$(cm_icon idle) "
 printf '%s' "$out"

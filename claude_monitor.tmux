@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tmux-claude-monitor — track Claude Code sessions running in tmux panes and
-# surface their state (working / waiting / done) in the status line, an fzf
+# surface their state (working / waiting / done / watching) in the status line, an fzf
 # overview popup, and a jump-to-attention key.
 #
 # TPM entrypoint: resolve our own directory and bind the popup/next keys from

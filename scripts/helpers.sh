@@ -25,6 +25,7 @@ cm_icon()  { case "$1" in
     working) tmux_opt "@claude_monitor_icon_working" "󱐌" ;;
     waiting) tmux_opt "@claude_monitor_icon_waiting" "" ;;
     done)    tmux_opt "@claude_monitor_icon_done"    "✓" ;;
+    watching) tmux_opt "@claude_monitor_icon_watching" "" ;;
     idle)    tmux_opt "@claude_monitor_icon_idle"    "󰒲" ;;
     *)       printf '?' ;;
   esac ; }
@@ -33,9 +34,39 @@ cm_color() { case "$1" in
     working) tmux_opt "@claude_monitor_color_working" "default" ;;
     waiting) tmux_opt "@claude_monitor_color_waiting" "default" ;;
     done)    tmux_opt "@claude_monitor_color_done"    "default" ;;
+    watching) tmux_opt "@claude_monitor_color_watching" "default" ;;
     idle)    tmux_opt "@claude_monitor_color_idle"    "default" ;;
     *)       printf 'default' ;;
   esac ; }
+
+# Directory of watch markers (<pane>.<pid>, holding a label); see watch.sh.
+cm_watch_dir() { printf '%s/.watch' "$(cm_cache_dir)"; }
+
+# Labels of the live watchers on a pane, one per line (empty: none). Prunes
+# markers whose watcher died without cleaning up (e.g. SIGKILL).
+cm_watch_labels() {
+    local pane="${1:-}" f pid
+    [[ -n "$pane" ]] || return 0
+    for f in "$(cm_watch_dir)/$pane".*; do
+        pid="${f##*.}"
+        [[ -e "$f" && "$pid" =~ ^[0-9]+$ ]] || continue
+        if kill -0 "$pid" 2>/dev/null; then
+            head -1 "$f" 2>/dev/null || true
+        else
+            rm -f "$f"
+        fi
+    done
+}
+
+# The state to show for a pane: a `watching` entry whose watchers are all gone
+# reads as `done` (the watcher was killed before it could reset the state).
+cm_state() {
+    local pane="$1" state="$2"
+    if [[ "$state" == "watching" && -z "$(cm_watch_labels "$pane")" ]]; then
+        state="done"
+    fi
+    printf '%s' "$state"
+}
 
 # Human-readable elapsed since an epoch second (e.g. 3s, 4m, 2h). Empty on bad
 # input so callers can omit the column.
