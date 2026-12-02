@@ -3,7 +3,7 @@
 Track [Claude Code](https://claude.com/claude-code) sessions running across your
 tmux panes and surface their state at a glance:
 
-- **Status-line segment** — `󱐌2 1 ✓3 1` (working / waiting / done /
+- **Status-line segment** — `󱐌2 1 ✓3  1` (working / waiting / done /
   watching) counts, or a
   lone `󰒲` when nothing is tracked.
 - **Overview popup** (`prefix + T`) — an fzf picker of every tracked pane with a
@@ -113,7 +113,7 @@ set -g @claude_monitor_preview_lines  '200'    # lines of pane tail in the previ
 set -g @claude_monitor_icon_working   '󱐌'
 set -g @claude_monitor_icon_waiting   ''
 set -g @claude_monitor_icon_done      '✓'
-set -g @claude_monitor_icon_watching  ''
+set -g @claude_monitor_icon_watching  ''
 set -g @claude_monitor_icon_idle      '󰒲'      # shown alone when nothing is tracked
 # Colors default to your terminal's foreground; set any tmux color name or hex per state.
 set -g @claude_monitor_color_working  'default'
