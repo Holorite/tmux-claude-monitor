@@ -40,8 +40,8 @@ done
 out=" "
 [[ $working -gt 0 ]] && out+="#[fg=$(cm_color working)]$(cm_icon working)${working} "
 [[ $waiting -gt 0 ]] && out+="#[fg=$(cm_color waiting)]$(cm_icon waiting)${waiting} "
-[[ $done_   -gt 0 ]] && out+="#[fg=$(cm_color done)]$(cm_icon done)${done_} "
 [[ $watching -gt 0 ]] && out+="#[fg=$(cm_color watching)]$(cm_icon watching) ${watching} "
+[[ $done_   -gt 0 ]] && out+="#[fg=$(cm_color done)]$(cm_icon done)${done_} "
 # No tracked sessions at all: show the idle/sleeping glyph on its own.
 [[ $((working + waiting + done_ + watching)) -eq 0 ]] && out+="#[fg=$(cm_color idle)]$(cm_icon idle) "
 printf '%s' "$out"
