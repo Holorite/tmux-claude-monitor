@@ -43,7 +43,7 @@ show_elapsed="$(tmux_opt "@claude_monitor_show_elapsed" "on")"
 # Attention priority for sorting: waiting(0) > working(1) > done(2) > watching(3) > other(4).
 prio() { case "$1" in waiting) echo 0 ;; working) echo 1 ;; done) echo 2 ;; watching) echo 3 ;; *) echo 4 ;; esac ; }
 
-rows=()
+rows=() paths=() titles=() pathw=0
 for f in "${files[@]}"; do
     pane_id=$(basename "$f")
     # Prune dead panes and panes that outlived their Claude session (see status.sh).
@@ -54,7 +54,7 @@ for f in "${files[@]}"; do
     IFS=$'\t' read -r state epoch cwd target <"$f" || continue
     state="$(cm_state "$pane_id" "$state")"
     icon="$(cm_icon "$state")"
-    short="${cwd/#$HOME/~}"
+    short="$(cm_short_path "$cwd")"
     title="${pane_title[$pane_id]:-}"
     if [[ "$state" == "watching" ]]; then
         title="$(cm_waiting_on "$pane_id" | paste -sd ';' -)"
@@ -62,8 +62,14 @@ for f in "${files[@]}"; do
     elapsed=""
     [[ "$show_elapsed" == "on" ]] && elapsed="$(cm_elapsed "$epoch")"
     # col1 = target (used by fzf {1} for preview + switch); col2 = sort key.
-    rows+=("$(printf '%s\t%s\t%s %-8s\t%-5s\t%s\t%s' \
-        "$target" "$(prio "$state")" "$icon" "$state" "$elapsed" "$title" "$short")")
+    rows+=("$(printf '%s\t%s\t%s %-8s\t%-5s' \
+        "$target" "$(prio "$state")" "$icon" "$state" "$elapsed")")
+    paths+=("$short"); titles+=("$title")
+    (( ${#short} > pathw )) && pathw=${#short}
+done
+# Path column padded to the widest name, so titles line up.
+for i in "${!rows[@]}"; do
+    rows[i]+="$(printf '\t%-*s\t%s' "$pathw" "${paths[i]}" "${titles[i]}")"
 done
 
 [[ ${#rows[@]} -eq 0 ]] && { echo "No live Claude agents." >&2; exit 0; }

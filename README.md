@@ -7,7 +7,8 @@ tmux panes and surface their state at a glance:
   watching) counts, or a
   lone `󰒲` when nothing is tracked.
 - **Overview popup** (`prefix + T`) — an fzf picker of every tracked pane with a
-  **live preview** of what each agent is doing, an elapsed-in-state column, and
+  **live preview** of what each agent is doing, an elapsed-in-state column, each
+  pane's git repo (`repo`, `repo/sub`, `repo@worktree`) instead of its full path, and
   rows sorted by attention priority. Enter switches to the pane.
 - **Jump-to-attention** (`prefix + N`) — hop straight to the pane that most needs
   you (waiting first, then done).
@@ -106,6 +107,7 @@ All options are optional; defaults shown.
 set -g @claude_monitor_popup_key      'T'      # prefix + T -> overview popup
 set -g @claude_monitor_next_key       'N'      # prefix + N -> jump to attention
 set -g @claude_monitor_show_elapsed   'on'     # elapsed-in-state column in popup
+set -g @claude_monitor_path           'repo'   # popup path: git repo name (or 'full')
 set -g @claude_monitor_preview_lines  '200'    # lines of pane tail in the preview
 
 # Glyphs and colors for the status segment / popup icons.

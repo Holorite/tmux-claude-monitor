@@ -121,6 +121,38 @@ cm_state() {
     printf '%s' "$state"
 }
 
+# Short name for a pane's cwd: the git repo it's in, not the full path.
+# `repo` at the root, `repo/sub` one level down, `repo/…/leaf` deeper, and
+# `repo@worktree` in a linked worktree. Submodules roll up to their
+# superproject. Outside git: the basename. @claude_monitor_path 'full' keeps
+# the old ~-relative path.
+cm_short_path() {
+    local dir="$1" top super prefix common name
+    if [[ "$(tmux_opt "@claude_monitor_path" "repo")" == "full" ]]; then
+        printf '%s' "${dir/#$HOME/~}"; return
+    fi
+    if ! top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)"; then
+        printf '%s' "${dir##*/}"; return
+    fi
+    prefix="$(git -C "$dir" rev-parse --show-prefix 2>/dev/null)"
+    while super="$(git -C "$top" rev-parse --show-superproject-working-tree 2>/dev/null)" \
+            && [[ -n "$super" ]]; do
+        prefix="$(git -C "${top%/*}" rev-parse --show-prefix 2>/dev/null)${top##*/}/$prefix"
+        top="$super"
+    done
+    name="${top##*/}"
+    common="$(git -C "$top" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+    if [[ "$common" == */.git && "${common%/.git}" != "$top" ]]; then
+        common="${common%/.git}"
+        name="${common##*/}@$name"
+    fi
+    prefix="${prefix%/}"
+    if [[ "$prefix" == */* ]]; then name+="/…/${prefix##*/}"
+    elif [[ -n "$prefix" ]]; then name+="/$prefix"
+    fi
+    printf '%s' "$name"
+}
+
 # Human-readable elapsed since an epoch second (e.g. 3s, 4m, 2h). Empty on bad
 # input so callers can omit the column.
 cm_elapsed() {
