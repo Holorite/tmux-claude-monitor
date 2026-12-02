@@ -4,7 +4,8 @@
 #
 # Improvements over a plain list: a live preview of each agent's pane (so you
 # see what it's doing/asking without switching), an elapsed-in-state column, and
-# rows sorted by attention priority (waiting > working > done > watching). A
+# rows sorted by attention priority (waiting > working > watching > done), most
+# recent state change first within each. A
 # watching pane shows what it waits on in place of the pane title. Degrades to a
 # plain list when fzf is absent.
 set -euo pipefail
@@ -47,10 +48,11 @@ declare -A short_of
 
 show_elapsed="$(tmux_opt "@claude_monitor_show_elapsed" "on")"
 
-# Attention priority for sorting: waiting(0) > working(1) > done(2) > watching(3) > other(4).
-prio() { case "$1" in waiting) echo 0 ;; working) echo 1 ;; done) echo 2 ;; watching) echo 3 ;; *) echo 4 ;; esac ; }
+# Attention priority for sorting: waiting(0) > working(1) > watching(2) > done(3) > other(4).
+prio() { case "$1" in waiting) echo 0 ;; working) echo 1 ;; watching) echo 2 ;; done) echo 3 ;; *) echo 4 ;; esac ; }
 
 rows=() paths=() titles=() pathw=0
+now="$(date +%s)"
 for f in "${files[@]}"; do
     pane_id="${f##*/}"
     # Prune dead panes and panes that outlived their Claude session (see status.sh).
@@ -69,9 +71,12 @@ for f in "${files[@]}"; do
     fi
     elapsed=""
     [[ "$show_elapsed" == "on" ]] && elapsed="$(cm_elapsed "$epoch")"
-    # col1 = target (used by fzf {1} for preview + switch); col2 = sort key.
-    rows+=("$(printf '%s\t%s\t%s %-8s\t%-5s' \
-        "$target" "$(prio "$state")" "$icon" "$state" "$elapsed")")
+    # col1 = target (used by fzf {1} for preview + switch); col2 = sort key:
+    # priority, then age in state (so the most recent change sorts first).
+    [[ "$epoch" =~ ^[0-9]+$ ]] || epoch=0
+    age=$(( now - epoch )); (( age < 0 )) && age=0
+    rows+=("$(printf '%s\t%s%012d\t%s %-8s\t%-5s' \
+        "$target" "$(prio "$state")" "$age" "$icon" "$state" "$elapsed")")
     paths+=("$short"); titles+=("$title")
     (( ${#short} > pathw )) && pathw=${#short}
 done
@@ -82,7 +87,7 @@ done
 
 [[ ${#rows[@]} -eq 0 ]] && { echo "No live Claude agents." >&2; exit 0; }
 
-# Sort by priority (col2), then present without the target/sort helper columns.
+# Sort by priority + age (col2), then present without the target/sort helper columns.
 mapfile -t rows < <(printf '%s\n' "${rows[@]}" | sort -t$'\t' -k2,2n)
 
 # No fzf: print a plain list and exit (still useful, just not interactive).
