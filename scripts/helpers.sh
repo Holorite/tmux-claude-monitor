@@ -25,7 +25,7 @@ cm_icon()  { case "$1" in
     working) tmux_opt "@claude_monitor_icon_working" "󱐌" ;;
     waiting) tmux_opt "@claude_monitor_icon_waiting" "" ;;
     done)    tmux_opt "@claude_monitor_icon_done"    "✓" ;;
-    watching) tmux_opt "@claude_monitor_icon_watching" "" ;;
+    watching) tmux_opt "@claude_monitor_icon_watching" "" ;;
     idle)    tmux_opt "@claude_monitor_icon_idle"    "󰒲" ;;
     *)       printf '?' ;;
   esac ; }
