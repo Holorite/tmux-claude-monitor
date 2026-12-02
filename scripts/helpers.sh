@@ -24,7 +24,7 @@ tmux_opt() {
 # Load every @claude_monitor_* option with one tmux call (format expansion
 # inserts option values literally). Call once, in the main shell, before loops.
 cm_prefetch_opts() {
-    local names=(bg_pattern cache_dir path preview_lines process_name show_elapsed
+    local names=(bg_pattern cache_dir path preview_lines preview_window preview_window_alt process_name show_elapsed
         icon_working icon_waiting icon_done icon_watching icon_idle
         color_working color_waiting color_done color_watching color_idle)
     local fmt="" n vals i

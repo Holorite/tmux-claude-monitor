@@ -16,12 +16,16 @@ source "$SCRIPT_DIR/helpers.sh"
 
 # Preview callback: re-invoked by fzf as `$0 --preview <target>` to show the
 # live tail of that pane. Kept as a subcommand so fzf can call back cheaply.
+# -e keeps the pane's own colors (Claude's TUI is already styled). preview_fit.py
+# trims full-width decoration and side panels so only real text wraps. Trailing
+# blank rows below the TUI are dropped so `follow` lands on real content.
 if [[ "${1:-}" == "--preview" ]]; then
     target="${2:-}"
     [[ -n "$target" ]] || exit 0
     lines="$(tmux_opt "@claude_monitor_preview_lines" "200")"
-    tmux capture-pane -pt "$target" -S "-${lines}" 2>/dev/null \
-        | { bat -l log -p --color=always 2>/dev/null || cat; }
+    fit() { if command -v python3 >/dev/null 2>&1; then "$SCRIPT_DIR/preview_fit.py"; else cat; fi; }
+    tmux capture-pane -ept "$target" -S "-${lines}" 2>/dev/null | fit \
+        | sed -e :a -e '/^\(\x1b\[[0-9;]*m\|[[:space:]]\)*$/{$d;N;ba' -e '}'
     exit 0
 fi
 
@@ -47,6 +51,9 @@ done <<<"$panes"
 declare -A short_of
 
 show_elapsed="$(tmux_opt "@claude_monitor_show_elapsed" "on")"
+# ctrl-/ toggles between the two preview layouts.
+preview_window="$(tmux_opt "@claude_monitor_preview_window" "right:60%:wrap:follow")"
+preview_alt="$(tmux_opt "@claude_monitor_preview_window_alt" "down:70%:wrap:follow")"
 
 # Attention priority for sorting: waiting(0) > working(1) > watching(2) > done(3) > other(4).
 prio() { case "$1" in waiting) echo 0 ;; working) echo 1 ;; watching) echo 2 ;; done) echo 3 ;; *) echo 4 ;; esac ; }
@@ -101,10 +108,12 @@ selected=$(printf '%s\n' "${rows[@]}" | fzf \
     --no-sort \
     --disabled \
     --prompt='claude > ' \
-    --header='j/k nav · i filter · / search · enter switch · q quit' \
+    --header='j/k nav · i filter · / search · ^/ layout · enter switch · q quit' \
     --delimiter=$'\t' --with-nth=3.. \
     --preview "$0 --preview {1}" \
-    --preview-window='right:55%:wrap:follow' \
+    --preview-window="$preview_window" \
+    --bind "ctrl-/:change-preview-window($preview_alt|$preview_window)" \
+    --bind 'focus:transform-preview-label:echo " {1} "' \
     --bind 'j:down' \
     --bind 'k:up' \
     --bind 'g:first' \

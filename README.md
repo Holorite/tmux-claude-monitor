@@ -62,7 +62,7 @@ Outside tmux, `watch.sh` just runs the command.
 - `tmux` and `bash`
 - `fzf` — for the overview popup (without it, the popup prints a plain list)
 - `jq` — only for the optional automatic hook install
-- `bat` — optional, prettifies the popup preview (falls back to plain text)
+- `python3` — optional, fits wide panes into the popup preview (falls back to raw wrapping)
 
 ## Install (TPM)
 
@@ -109,6 +109,8 @@ set -g @claude_monitor_next_key       'N'      # prefix + N -> jump to attention
 set -g @claude_monitor_show_elapsed   'on'     # elapsed-in-state column in popup
 set -g @claude_monitor_path           'repo'   # popup path: git repo name (or 'full')
 set -g @claude_monitor_preview_lines  '200'    # lines of pane tail in the preview
+set -g @claude_monitor_preview_window     'right:60%:wrap:follow'  # fzf --preview-window
+set -g @claude_monitor_preview_window_alt 'down:70%:wrap:follow'   # ctrl-/ toggles to this
 
 # Glyphs and colors for the status segment / popup icons.
 # Icon defaults are Nerd Font glyphs; override with any character(s) you like.
