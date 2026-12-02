@@ -8,10 +8,30 @@ set -euo pipefail
 # Read a tmux option, falling back to a default when unset/empty. Uses `-gqv`
 # so a globally-set @claude_monitor_* option is returned; empty -> default.
 # When tmux isn't reachable (hooks run outside tmux) the default is used.
+# Values preloaded by cm_prefetch_opts win, so a loop over panes doesn't fork
+# tmux per lookup (most calls run in $(...) subshells, so lazy memoizing can't).
+declare -gA _CM_OPT=()
 tmux_opt() {
     local name="$1" default="${2:-}" val=""
-    val=$(tmux show-option -gqv "$name" 2>/dev/null || true)
+    if [[ -v "_CM_OPT[$name]" ]]; then
+        val="${_CM_OPT[$name]}"
+    else
+        val=$(tmux show-option -gqv "$name" 2>/dev/null || true)
+    fi
     [[ -n "$val" ]] && printf '%s' "$val" || printf '%s' "$default"
+}
+
+# Load every @claude_monitor_* option with one tmux call (format expansion
+# inserts option values literally). Call once, in the main shell, before loops.
+cm_prefetch_opts() {
+    local names=(bg_pattern cache_dir path preview_lines process_name show_elapsed
+        icon_working icon_waiting icon_done icon_watching icon_idle
+        color_working color_waiting color_done color_watching color_idle)
+    local fmt="" n vals i
+    for n in "${names[@]}"; do fmt+="#{@claude_monitor_$n}"$'\x1f'; done
+    vals=$(tmux display -p "$fmt" 2>/dev/null) || return 0
+    IFS=$'\x1f' read -r -a vals <<<"$vals"
+    for i in "${!names[@]}"; do _CM_OPT[@claude_monitor_${names[i]}]="${vals[i]:-}"; done
 }
 
 # Cache directory holding one file per tracked pane (state\tepoch\tcwd\ttarget).
@@ -127,21 +147,25 @@ cm_state() {
 # superproject. Outside git: the basename. @claude_monitor_path 'full' keeps
 # the old ~-relative path.
 cm_short_path() {
-    local dir="$1" top super prefix common name
+    local dir="$1" top="" prefix="" common="" super="" sprefix name
     if [[ "$(tmux_opt "@claude_monitor_path" "repo")" == "full" ]]; then
         printf '%s' "${dir/#$HOME/~}"; return
     fi
-    if ! top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)"; then
+    { IFS= read -r top; IFS= read -r prefix; IFS= read -r common; IFS= read -r super; } < <(
+        git -C "$dir" rev-parse --show-toplevel --show-prefix --path-format=absolute \
+            --git-common-dir --show-superproject-working-tree 2>/dev/null)
+    if [[ -z "$top" ]]; then
         printf '%s' "${dir##*/}"; return
     fi
-    prefix="$(git -C "$dir" rev-parse --show-prefix 2>/dev/null)"
-    while super="$(git -C "$top" rev-parse --show-superproject-working-tree 2>/dev/null)" \
-            && [[ -n "$super" ]]; do
-        prefix="$(git -C "${top%/*}" rev-parse --show-prefix 2>/dev/null)${top##*/}/$prefix"
-        top="$super"
-    done
+    # Submodule: restart from the superproject, carrying the path down to $dir.
+    if [[ -n "$super" ]]; then
+        sprefix="${top#"$super"/}/$prefix"
+        { IFS= read -r top; IFS= read -r prefix; IFS= read -r common; } < <(
+            git -C "$super" rev-parse --show-toplevel --show-prefix --path-format=absolute \
+                --git-common-dir 2>/dev/null)
+        prefix="$prefix$sprefix"
+    fi
     name="${top##*/}"
-    common="$(git -C "$top" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
     if [[ "$common" == */.git && "${common%/.git}" != "$top" ]]; then
         common="${common%/.git}"
         name="${common##*/}@$name"
@@ -158,7 +182,7 @@ cm_short_path() {
 cm_elapsed() {
     local then="${1:-}" now delta
     [[ "$then" =~ ^[0-9]+$ ]] || { printf ''; return; }
-    now=$(date +%s)
+    printf -v now '%(%s)T' -1
     delta=$(( now - then ))
     (( delta < 0 )) && delta=0
     if   (( delta < 60 ));   then printf '%ds' "$delta"
@@ -178,7 +202,9 @@ cm_pane_runs_claude() {
     local pane="${1:-}" name cmd
     [[ -n "$pane" ]] || return 0
     name="$(tmux_opt "@claude_monitor_process_name" "claude")"
-    cmd=$(tmux display -p -t "$pane" '#{pane_current_command}' 2>/dev/null) || return 0
+    if [[ $# -ge 2 ]]; then cmd="$2"
+    else cmd=$(tmux display -p -t "$pane" '#{pane_current_command}' 2>/dev/null) || return 0
+    fi
     [[ -z "$cmd" ]] && return 0
     [[ "$cmd" == *"$name"* ]]
 }

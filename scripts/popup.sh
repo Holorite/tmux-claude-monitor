@@ -24,6 +24,7 @@ if [[ "${1:-}" == "--preview" ]]; then
     exit 0
 fi
 
+cm_prefetch_opts
 cache_dir="$(cm_cache_dir)"
 [[ -d "$cache_dir" ]] || { echo "No Claude agents tracked." >&2; exit 0; }
 
@@ -31,12 +32,24 @@ shopt -s nullglob
 files=("$cache_dir"/*)
 [[ ${#files[@]} -eq 0 ]] && { echo "No Claude agents tracked." >&2; exit 0; }
 
-live_ids=$(tmux list-panes -a -F '#{pane_id}' 2>/dev/null) || { echo "tmux not running." >&2; exit 0; }
-# pane_id<TAB>pane_title — surfaces Claude's current task subject in the list.
-declare -A pane_title
-while IFS=$'\t' read -r pid title; do
+# One list-panes for liveness, the foreground command and the title (Claude's
+# current task subject), instead of a tmux call per pane.
+panes=$(tmux list-panes -a -F '#{pane_id}'$'\t''#{pane_current_command}'$'\t''#{pane_title}' 2>/dev/null) \
+    || { echo "tmux not running." >&2; exit 0; }
+declare -A pane_cmd pane_title
+while IFS=$'\t' read -r pid cmd title; do
+    pane_cmd[$pid]=$cmd
     pane_title[$pid]=$title
-done < <(tmux list-panes -a -F '#{pane_id}'$'\t''#{pane_title}' 2>/dev/null)
+done <<<"$panes"
+
+# cwd -> short name, kept across runs: the git lookups behind cm_short_path are
+# slow on network filesystems, and a directory's repo practically never changes.
+path_cache="$cache_dir/.paths"
+declare -A short_of used
+if [[ -f "$path_cache" ]]; then
+    while IFS=$'\t' read -r d n; do short_of[$d]=$n; done <"$path_cache"
+fi
+path_style="$(tmux_opt "@claude_monitor_path" "repo")"
 
 show_elapsed="$(tmux_opt "@claude_monitor_show_elapsed" "on")"
 
@@ -45,16 +58,19 @@ prio() { case "$1" in waiting) echo 0 ;; working) echo 1 ;; done) echo 2 ;; watc
 
 rows=() paths=() titles=() pathw=0
 for f in "${files[@]}"; do
-    pane_id=$(basename "$f")
+    pane_id="${f##*/}"
     # Prune dead panes and panes that outlived their Claude session (see status.sh).
-    if ! grep -Fxq "$pane_id" <<<"$live_ids" || ! cm_pane_runs_claude "$pane_id"; then
+    if [[ ! -v "pane_cmd[$pane_id]" ]] || ! cm_pane_runs_claude "$pane_id" "${pane_cmd[$pane_id]}"; then
         rm -f "$f"
         continue
     fi
     IFS=$'\t' read -r state epoch cwd target <"$f" || continue
     state="$(cm_state "$pane_id" "$state")"
     icon="$(cm_icon "$state")"
-    short="$(cm_short_path "$cwd")"
+    key="$path_style:$cwd"
+    [[ -v "short_of[$key]" ]] || short_of[$key]="$(cm_short_path "$cwd")"
+    short="${short_of[$key]}"
+    used[$key]=1
     title="${pane_title[$pane_id]:-}"
     if [[ "$state" == "watching" ]]; then
         title="$(cm_waiting_on "$pane_id" | paste -sd ';' -)"
@@ -71,6 +87,14 @@ done
 for i in "${!rows[@]}"; do
     rows[i]+="$(printf '\t%-*s\t%s' "$pathw" "${paths[i]}" "${titles[i]}")"
 done
+
+# Save only this run's dirs, so the cache doesn't grow with every cwd ever seen.
+if for k in "${!used[@]}"; do printf '%s\t%s\n' "$k" "${short_of[$k]}"; done \
+        >"$path_cache.$$" 2>/dev/null; then
+    mv -f "$path_cache.$$" "$path_cache"
+else
+    rm -f "$path_cache.$$"
+fi
 
 [[ ${#rows[@]} -eq 0 ]] && { echo "No live Claude agents." >&2; exit 0; }
 

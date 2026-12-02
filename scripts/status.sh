@@ -9,6 +9,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./helpers.sh
 source "$SCRIPT_DIR/helpers.sh"
+cm_prefetch_opts
 
 cache_dir="$(cm_cache_dir)"
 
@@ -18,7 +19,7 @@ working=0; waiting=0; done_=0; watching=0
 live_ids=$(tmux list-panes -a -F '#{pane_id}' 2>/dev/null) || exit 0
 
 for f in "$cache_dir"/*; do
-    pane_id=$(basename "$f")
+    pane_id="${f##*/}"
     # Prune entries whose pane is gone, or whose pane outlived its Claude
     # session (self-heals crashes / pre-config-change snapshots that no future
     # hook will correct).
