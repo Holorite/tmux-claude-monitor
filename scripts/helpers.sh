@@ -146,33 +146,39 @@ cm_state() {
 # `repo@worktree` in a linked worktree. Submodules roll up to their
 # superproject. Outside git: the basename. @claude_monitor_path 'full' keeps
 # the old ~-relative path.
+#
+# Found by walking up to the nearest .git rather than asking git: no forks,
+# just a few stats, so it's cheap enough to recompute on every popup and never
+# goes stale. A .git *file* is a linked worktree (gitdir .../.git/worktrees/x)
+# or a submodule (gitdir .../.git/modules/x, keep walking to the superproject).
 cm_short_path() {
-    local dir="$1" top="" prefix="" common="" super="" sprefix name
+    local dir="$1" d="$1" rel="" name="" gitdir main
     if [[ "$(tmux_opt "@claude_monitor_path" "repo")" == "full" ]]; then
         printf '%s' "${dir/#$HOME/~}"; return
     fi
-    { IFS= read -r top; IFS= read -r prefix; IFS= read -r common; IFS= read -r super; } < <(
-        git -C "$dir" rev-parse --show-toplevel --show-prefix --path-format=absolute \
-            --git-common-dir --show-superproject-working-tree 2>/dev/null)
-    if [[ -z "$top" ]]; then
+    while [[ -n "$d" ]]; do
+        if [[ -d "$d/.git" ]]; then
+            name="${d##*/}"; break
+        elif [[ -f "$d/.git" ]]; then
+            gitdir=""
+            IFS= read -r gitdir <"$d/.git" 2>/dev/null || true
+            gitdir="${gitdir#gitdir: }"
+            if [[ "$gitdir" == */.git/worktrees/* ]]; then
+                [[ "$gitdir" == /* ]] || gitdir="$d/$gitdir"
+                main="${gitdir%%/.git/worktrees/*}"
+                name="${main##*/}@${d##*/}"; break
+            elif [[ "$gitdir" != */.git/modules/* ]]; then
+                name="${d##*/}"; break
+            fi
+        fi
+        rel="${d##*/}${rel:+/$rel}"
+        d="${d%/*}"
+    done
+    if [[ -z "$name" ]]; then
         printf '%s' "${dir##*/}"; return
     fi
-    # Submodule: restart from the superproject, carrying the path down to $dir.
-    if [[ -n "$super" ]]; then
-        sprefix="${top#"$super"/}/$prefix"
-        { IFS= read -r top; IFS= read -r prefix; IFS= read -r common; } < <(
-            git -C "$super" rev-parse --show-toplevel --show-prefix --path-format=absolute \
-                --git-common-dir 2>/dev/null)
-        prefix="$prefix$sprefix"
-    fi
-    name="${top##*/}"
-    if [[ "$common" == */.git && "${common%/.git}" != "$top" ]]; then
-        common="${common%/.git}"
-        name="${common##*/}@$name"
-    fi
-    prefix="${prefix%/}"
-    if [[ "$prefix" == */* ]]; then name+="/…/${prefix##*/}"
-    elif [[ -n "$prefix" ]]; then name+="/$prefix"
+    if [[ "$rel" == */* ]]; then name+="/…/${rel##*/}"
+    elif [[ -n "$rel" ]]; then name+="/$rel"
     fi
     printf '%s' "$name"
 }

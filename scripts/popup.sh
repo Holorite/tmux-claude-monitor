@@ -42,14 +42,8 @@ while IFS=$'\t' read -r pid cmd title; do
     pane_title[$pid]=$title
 done <<<"$panes"
 
-# cwd -> short name, kept across runs: the git lookups behind cm_short_path are
-# slow on network filesystems, and a directory's repo practically never changes.
-path_cache="$cache_dir/.paths"
-declare -A short_of used
-if [[ -f "$path_cache" ]]; then
-    while IFS=$'\t' read -r d n; do short_of[$d]=$n; done <"$path_cache"
-fi
-path_style="$(tmux_opt "@claude_monitor_path" "repo")"
+# cwd -> short name, memoized within this run (panes often share a cwd).
+declare -A short_of
 
 show_elapsed="$(tmux_opt "@claude_monitor_show_elapsed" "on")"
 
@@ -67,10 +61,8 @@ for f in "${files[@]}"; do
     IFS=$'\t' read -r state epoch cwd target <"$f" || continue
     state="$(cm_state "$pane_id" "$state")"
     icon="$(cm_icon "$state")"
-    key="$path_style:$cwd"
-    [[ -v "short_of[$key]" ]] || short_of[$key]="$(cm_short_path "$cwd")"
-    short="${short_of[$key]}"
-    used[$key]=1
+    [[ -v "short_of[$cwd]" ]] || short_of[$cwd]="$(cm_short_path "$cwd")"
+    short="${short_of[$cwd]}"
     title="${pane_title[$pane_id]:-}"
     if [[ "$state" == "watching" ]]; then
         title="$(cm_waiting_on "$pane_id" | paste -sd ';' -)"
@@ -87,14 +79,6 @@ done
 for i in "${!rows[@]}"; do
     rows[i]+="$(printf '\t%-*s\t%s' "$pathw" "${paths[i]}" "${titles[i]}")"
 done
-
-# Save only this run's dirs, so the cache doesn't grow with every cwd ever seen.
-if for k in "${!used[@]}"; do printf '%s\t%s\n' "$k" "${short_of[$k]}"; done \
-        >"$path_cache.$$" 2>/dev/null; then
-    mv -f "$path_cache.$$" "$path_cache"
-else
-    rm -f "$path_cache.$$"
-fi
 
 [[ ${#rows[@]} -eq 0 ]] && { echo "No live Claude agents." >&2; exit 0; }
 
